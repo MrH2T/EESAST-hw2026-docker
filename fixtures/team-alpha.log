@@ -1,0 +1,6 @@
+INFO service started
+WARN cache miss
+ERROR upstream timeout
+INFO retry scheduled
+WARN retry slow
+ERROR giving up
