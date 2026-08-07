@@ -1,8 +1,8 @@
 # LogLens 交付报告
 
-> 姓名：
+> 姓名：梁皓云
 >
-> 班级：
+> 班级：笃实51
 >
 > 操作系统与 CPU 架构：Windows 11（宿主机 windows/amd64）；容器运行于 linux/amd64
 >
