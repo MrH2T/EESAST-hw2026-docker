@@ -1,0 +1,12 @@
+.git
+.gitignore
+fixtures
+reports
+audit
+tests
+.env
+.dockerignore
+Dockerfile
+docker
+scripts
+*.md

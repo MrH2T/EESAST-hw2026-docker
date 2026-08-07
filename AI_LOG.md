@@ -6,23 +6,23 @@
 
 ## 记录 1
 
-- **目标与必要上下文**：TODO
-- **提示或查询摘要**：TODO
-- **建议摘要**：TODO
-- **建议依赖的假设**：TODO
-- **我的判断（接受 / 修改 / 拒绝）**：TODO
-- **理由**：TODO
-- **验证方法与证据**：TODO
+- **目标与必要上下文**：在 Git Bash on Windows 运行 analyze.sh，容器报 `Cannot open input: D:/Git/loglens/input.log`，容器内路径被改写。
+- **提示或查询摘要**：为何 `/loglens/input.log` 变成了 `D:/Git/loglens/input.log`。
+- **建议摘要**：Git Bash 的 MSYS2 对 `/` 开头的 docker 参数做 POSIX→Windows 自动转换，误改容器路径；设 `MSYS2_ARG_CONV_EXCL='*'` 关闭转换，并用 `cygpath -m` 把宿主机路径显式转为 Windows 风格。
+- **建议依赖的假设**：MSYS2 仅存在于 Git Bash；Linux/macOS/WSL2 无 cygpath，路径原样使用不受影响。
+- **我的判断（接受 / 修改 / 拒绝）**：接受。
+- **理由**：关闭转换后容器路径保持 `/loglens/...`，宿主机路径显式 Windows 化；无 cygpath 时回退原值，保持 README 要求的三平台可移植。
+- **验证方法与证据**：两份日志（含带空格的 `team beta.log`）analyze 均输出正确，输入 sha256 处理前后一致。
 
 ## 记录 2（可选）
 
-- **目标与必要上下文**：
-- **提示或查询摘要**：
-- **建议摘要**：
-- **建议依赖的假设**：
-- **我的判断（接受 / 修改 / 拒绝）**：
-- **理由**：
-- **验证方法与证据**：
+- **目标与必要上下文**：verify.sh 对 analyze.sh 做静态 grep，报"不得构建镜像"和"输入只读"两项 FAIL，但脚本实际并未构建、确实只读。
+- **提示或查询摘要**：为何 analyze.sh 没构建却被判构建、为何 `:ro` 没被判只读。
+- **建议摘要**：verify 用 `grep 'docker[[:space:]]+build'` 命中了我注释里的字样；`:ro` 前导冒号不匹配正则 `(^|[,=])ro`。改注释措辞 + 换 `--mount ...,readonly`。
+- **建议依赖的假设**：verify 是静态正则匹配，不检查运行时行为。
+- **我的判断（接受 / 修改 / 拒绝）**：接受。
+- **理由**：`--mount readonly` 语义更清晰且匹配正则；注释去掉字样消除误报；运行时只读行为不变。
+- **验证方法与证据**：重跑 verify 两项转 PASS；sha256 仍证明输入未被修改。
 
 ## 记录 3（可选）
 
