@@ -1,0 +1,13 @@
+.git
+.gitattributes
+fixtures
+reports
+audit
+tests
+.env
+.env.*
+
+README.md
+REPORT.md
+AI_LOG.md
+scripts
