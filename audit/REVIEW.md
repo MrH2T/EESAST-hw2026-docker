@@ -6,7 +6,15 @@
 
 用一张表或一段数据流说明该方案把程序、编译器、输入日志和报告分别放在何处。
 
-TODO
+| 对象 | 原方案中的位置与流向 |
+| --- | --- |
+| 编译器 | 来自 `gcc:latest`，位于镜像中 |
+| 源码 | `COPY . .` 将整个 build context 复制到镜像 `/app` |
+| `loglens` | 在构建阶段编译为镜像内的 `/app/loglens` |
+| 输入日志 | 运行时假定整个宿主机仓库挂载到 `/data` 后会存在 `/data/input.log` |
+| 输出报告 | 运行时尝试写入 `/data/report.txt`，实际落到整个仓库的读写挂载中 |
+
+原方案的数据流是“整个仓库进入镜像，同时整个仓库又以读写方式进入容器”。它没有将固定程序、单个只读输入和宿主机管理的输出目录分成最小边界。
 
 ## 2. 逐项审查
 
@@ -14,22 +22,30 @@ TODO
 
 | 检查对象 | 观察到的设计 | 隐含假设 | 风险或失败阶段 | 我的修改 | 验证证据 |
 | --- | --- | --- | --- | --- | --- |
-| 基础镜像标签 | TODO | TODO | TODO | TODO | TODO |
-| build context 与 `COPY` | TODO | TODO | TODO | TODO | TODO |
-| 固定程序与运行时数据 | TODO | TODO | TODO | TODO | TODO |
-| `CMD` 的 exec form | TODO | TODO | TODO | TODO | TODO |
-| 输入挂载权限 | TODO | TODO | TODO | TODO | TODO |
-| 宿主机暴露范围 | TODO | TODO | TODO | TODO | TODO |
-| 路径引用 | TODO | TODO | TODO | TODO | TODO |
+| 基础镜像标签 | 使用 `gcc:latest` | 假设 `latest` 长期指向相同 GCC 和系统环境 | 构建阶段可能拉取不同环境，导致结果漂移、兼容性变化或构建失败 | 改为题目规定的 `gcc:14-bookworm` | `grep '^FROM' docker/Dockerfile` 显示固定标签；正式镜像可成功构建并运行 `loglens 1.0` |
+| build context 与 `COPY` | 以仓库根目录为 context，并执行 `COPY . .` | 假设 context 中所有文件都安全、必要且足够小，也假设 `.dockerignore` 永远完整 | 构建阶段会发送和复制不必要文件，可能泄漏 Git、环境文件、日志或报告，并使缓存受无关文件影响 | context 仍使用仓库根目录，但 Dockerfile 只执行 `COPY src/loglens.cpp ./loglens.cpp`，并用 `.dockerignore` 排除无关内容 | 正式 Dockerfile 不含 `COPY . .`；镜像内搜索不到两份 fixture 日志 |
+| 固定程序与运行时数据 | 把整个仓库复制进镜像，同时期望从 `/data` 读取输入和写报告 | 假设源码、输入、报告都可以作为同一批数据处理 | 若日志进入 context，会把每次变化的运行时数据烘焙进镜像，换日志可能造成重建和数据泄漏 | 镜像只保留编译环境、源码和可执行程序；日志与报告只在运行时挂载 | 两次分析前后镜像 ID 均为 `sha256:e33fdf...17cfc5`，报告内容随挂载输入变化 |
+| `CMD` 的 exec form | `CMD ["./loglens /data/input.log /data/report.txt"]` 只有一个数组元素 | 假设 exec form 会像 Shell 一样按空格拆分程序名和参数 | 容器初始化阶段把整串文本当作可执行文件名，程序尚未启动即出现 `stat ... no such file or directory` | 使用 `ENTRYPOINT ["/usr/local/bin/loglens"]`，在 `docker run` 后追加两个独立参数 | 复现单字符串入口时 OCI runtime 在容器初始化阶段失败；正式镜像的 `--version` 正常输出 |
+| 输入挂载权限 | `-v $PWD:/data` 默认读写 | 假设容器及程序不会修改输入或仓库其他文件 | 运行阶段容器可以修改源码、Git 数据和输入日志，违反输入只读契约 | 单独挂载输入文件并声明 `readonly`，输出目录单独可写挂载 | 两份输入的 SHA-256 在分析前后完全相同 |
+| 宿主机暴露范围 | 将整个仓库暴露为 `/data` | 假设程序需要访问整个仓库且其中没有敏感内容 | 运行阶段扩大读写权限和攻击面，可能暴露 `.git`、源码、配置与秘密文件 | 只暴露一个输入文件和一个报告目录 | `scripts/analyze.sh` 中两个 `--mount` 分别对应只读文件与可写目录；镜像容器未留下停止实例 |
+| 路径引用 | `docker run -v $PWD:/data loglens` 中 `$PWD` 未加引号 | 假设仓库绝对路径不含空格或特殊字符 | Shell 在调用 Docker CLI 前拆分参数，导致挂载参数无效，容器甚至无法创建 | 将路径转为绝对路径，并把完整 `--mount` 规格和程序参数放在双引号中 | `fixtures/team beta.log` 与 `reports/beta report.txt` 均成功处理，退出状态为 `0` |
 
 ## 3. 阶段顺序
 
 如果直接执行 `audit/proposal/run.sh`，最先出现的失败是什么？修复它之后还会出现什么？按构建期和运行期说明顺序。
 
-TODO
+在网络和源码正常的情况下，`docker build` 可能成功：`gcc:latest` 可被拉取，`COPY . .` 语法有效，`g++ src/loglens.cpp -o loglens` 也能完成编译。这里的基础镜像漂移、复制范围过宽属于构建期风险和契约错误，但不一定立即产生命令错误。
+
+最先确定发生的失败在容器初始化阶段。`CMD` 数组只有一个字符串，Docker 不会进行 Shell 分词，而是尝试执行名为 `./loglens /data/input.log /data/report.txt` 的文件，因此 OCI runtime 报告 `stat ... no such file or directory`，此时 `loglens` 尚未启动。
+
+把 `CMD` 修正为三个独立元素后，程序能够启动，但当前仓库根目录并不存在 `input.log`。整个仓库挂载到 `/data` 并不会自动把 `fixtures/team-alpha.log` 变成 `/data/input.log`，因此程序下一步输出 `Cannot open input: /data/input.log` 并返回非零状态。即使再补上正确路径，整个仓库仍是读写暴露，输入没有只读保护；如果仓库路径包含空格，未引用的 `$PWD` 还可能在 Docker CLI 调用前造成参数拆分。
 
 ## 4. 最终判断
 
 哪些设计可以保留，哪些必须修改，哪些只是优化而不是正确性要求？说明判断依据。
 
-TODO
+可以保留的设计包括：使用 Docker 构建和运行、在镜像构建阶段用 `g++` 编译、设置独立工作目录，以及使用 JSON 数组形式表达入口的意图。
+
+必须修改的内容包括：将基础镜像固定为 `gcc:14-bookworm`；缩小 `COPY` 范围；把固定程序与运行时日志分离；正确拆分程序名和参数；只读挂载单个输入文件；仅可写挂载报告目录；引用所有可能含空格的宿主机路径；运行后使用 `--rm` 清理容器。这些修改直接对应交付契约和自动验收，不是单纯的风格偏好。
+
+编译优化参数、进一步固定基础镜像 digest、多阶段构建、删除最终镜像中的编译器、改用非 root 用户和添加 OCI 标注属于可复现性、安全性或体积方面的优化。除题目明确规定的标签与基础功能外，它们不是本次基础正确性的必要条件。
