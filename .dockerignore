@@ -1,0 +1,9 @@
+fixtures/
+reports/
+audit/
+tests/
+scripts/
+REPORT.md
+AI_LOG.md
+.git/
+.env
