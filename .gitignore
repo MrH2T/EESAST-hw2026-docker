@@ -1,0 +1,12 @@
+# 运行时输出：报告由 analyze.sh 在宿主机生成，不纳入版本控制
+reports/
+
+# 秘密信息
+.env
+.env.*
+
+# 二进制与镜像导出
+*.o
+*.exe
+*.tar
+*.tar.gz
