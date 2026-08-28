@@ -1,0 +1,5 @@
+total=6
+info=2
+warning=2
+error=2
+other=0
