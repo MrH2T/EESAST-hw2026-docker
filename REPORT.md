@@ -1,12 +1,12 @@
 # LogLens 交付报告
 
-> 姓名：
+> 姓名：曹烜赫 
 >
-> 班级：
+> 班级：无55
 >
-> 操作系统与 CPU 架构：
+> 操作系统与 CPU 架构：x64架构
 >
-> Docker 版本：
+> Docker 版本：Docker version 29.7.2, build a7dcaa6
 
 ## 1. 交付边界
 
@@ -16,23 +16,37 @@
 
 | 对象 | 选择的位置 | 管理者 | 进入容器视图的阶段 | 删除容器后是否保留 | 理由 |
 | --- | --- | --- | --- | --- | --- |
-| 编译器 | TODO | TODO | TODO | TODO | TODO |
-| `loglens.cpp` | TODO | TODO | TODO | TODO | TODO |
-| `loglens` 可执行程序 | TODO | TODO | TODO | TODO | TODO |
-| 输入日志 | TODO | TODO | TODO | TODO | TODO |
-| 输出报告 | TODO | TODO | TODO | TODO | TODO |
+| 编译器 | 镜像 | 镜像的构建者 | 由Dockerfile build为镜像的阶段的FROM语句 | 不保留 | 属于固定环境，应进入镜像 |
+| `loglens.cpp` | 镜像 | 镜像的构建者 | TODO | build阶段的COPY 相应文件的阶段 | 属于固定环境，应进入镜像 |
+| `loglens` 可执行程序 | 镜像 | 镜像的构建者 | build阶段的RUN g++ 上述cpp的阶段 | 不保留 | 属于固定环境，应进入镜像 |
+| 输入日志 | bind mount | 镜像的使用者 | 容器的使用阶段 | 保留 | 宿主机要修改输入日志并实时让容器内看到修改，必须放到bind mount |
+| 输出报告 | bind mount | 镜像的使用者 | 容器的使用阶段 | 保留 | 需要放到宿主机的指定目录下 |
+
+容器可写层未使用：因为本次任务要求删除容器后也能保留数据，而该层会在容器删除后一并被删除，所以不使用。
+
+named volume未使用：named volume需要用docker管理，但是本次任务要求放到宿主机的指定路径下。
 
 ### 1.2 工具选择
 
 为什么这项交付使用 Docker？只发送 Conda 环境或完整虚拟机分别会增加什么缺口或代价？
 
-TODO
+为何使用Docker：是因为本次任务的量级不必使用虚拟机，但是存在文件权限管理，入口命令等等Conda做不到的事情。
+
+Conda的缺点：无法管理文件权限（例如让输入日志只读），无法进行进程的隔离。
+
+虚拟机的缺点：太过于重量级，体积过大，CPU与内存资源消耗过高，且虚拟机的文件（输入日志，输出报告）与宿主机的交流较为困难。
 
 ### 1.3 可观察验收条件
 
 写出至少四条可通过退出状态、输出、文件、镜像 ID 或镜像内容验证的条件。
 
-TODO
+1. loglens --version，在标准输出流输出loglens 1.0。除此之外的情况下，loglens面对任何非3个argv的命令行输入，都应当在标准错误流输出Usage: loglens <input.log> <report.txt> 。如果第一个参数input.log不存在，则在标准错误流输出Cannot open input:<input.log>，否则正常解析。如果report.txt因为期望的目录不可写等原因无法打开，则在标准错误流输出Cannot open output:<report.txt>，否则正常输出解析结果。
+
+2. 在新的容器中，find . -name fixtures与find . -name reports均不应当返回任何结果。
+
+3. 执行 bash scripts/build.sh 返回 0，并且能够通过 docker image inspect eesast-hw2026-loglens 获得镜像 ID。记录第一次分析前和第二次分析后的镜像 ID，两次 ID 相同，证明更换日志没有重新构建镜像。
+
+4. 删除容器后，用宿主机的记事本可以打开报告，路径和内容均不改变。
 
 ## 2. 镜像构建
 
