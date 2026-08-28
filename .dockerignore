@@ -1,0 +1,9 @@
+.git
+.env
+fixtures/
+reports/
+audit/
+scripts/
+tests/
+.git/
+*.md
