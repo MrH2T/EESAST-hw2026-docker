@@ -1,0 +1,16 @@
+.git/
+fixtures/
+reports/
+audit/
+tests/
+.env
+.env.*
+*.env
+
+# Keep the build context limited to the Dockerfile and its only source input.
+*
+!docker/
+!docker/Dockerfile
+!src/
+!src/loglens.cpp
+!.dockerignore
