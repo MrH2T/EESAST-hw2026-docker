@@ -6,13 +6,13 @@
 
 ## 记录 1
 
-- **目标与必要上下文**：TODO
-- **提示或查询摘要**：TODO
-- **建议摘要**：TODO
-- **建议依赖的假设**：TODO
-- **我的判断（接受 / 修改 / 拒绝）**：TODO
-- **理由**：TODO
-- **验证方法与证据**：TODO
+- **目标与必要上下文**：排查 Dockerfile 运行期问题。原代码为 CMD ["./loglens /data/input.log /data/report.txt"] 基础镜像层为 gcc:latest。
+- **提示或查询摘要**：按照构建期和运行期的顺序排查，分析原错误，以及修改后的次生错误
+- **建议摘要**：CMD 的 JSON 数组（Exec 格式）语法错误会导致引擎将整个字符串识别为单一文件名，引发 executable file not found。建议拆分数组或改用 ENTRYPOINT，并剥离硬编码路径
+- **建议依赖的假设**：Docker 引擎在 Exec 格式下不会调用 Shell 拆分空格，且后续测试必须能够处理非固定名称的日志文件
+- **我的判断（接受 / 修改 / 拒绝）**：接受并修改
+- **理由**：使用原代码程序无法运行，修改后程序成功运行
+- **验证方法与证据**：执行包含错误 CMD 的构建并运行，出现 OCI runtime create failed... executable file not found in $PATH的报错；修改为按空格拆分的数组后，容器成功构建。
 
 ## 记录 2（可选）
 
