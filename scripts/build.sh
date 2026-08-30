@@ -6,5 +6,5 @@ IMAGE_NAME="eesast-hw2026-loglens"
 
 # TODO：以 ROOT_DIR 为 build context，使用 docker/Dockerfile 构建 IMAGE_NAME。
 
-echo "TODO: complete scripts/build.sh" >&2
-exit 1
+docker build -t "$IMAGE_NAME" -f "$ROOT_DIR/docker/Dockerfile" "$ROOT_DIR"
+
