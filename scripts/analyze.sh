@@ -14,10 +14,19 @@ if [[ ! -f "$1" ]]; then
     exit 2
 fi
 
-# TODO 1：把输入路径转换为绝对路径，并保持正确引用。
-# TODO 2：创建报告的宿主机目录，并得到它的绝对路径与报告文件名。
-# TODO 3：运行临时容器；单独只读挂载输入文件，可写挂载报告目录。
-# 注意：本脚本不得构建镜像，且必须支持路径中的空格。
+# Convert input path to absolute path
+INPUT_PATH="$(realpath "$1")"
+INPUT_FILE="$(basename "$INPUT_PATH")"
 
-echo "TODO: complete scripts/analyze.sh" >&2
-exit 1
+# Create report directory and get absolute path
+REPORT_PATH="$(realpath -m "$2")"
+REPORT_DIR="$(dirname "$REPORT_PATH")"
+REPORT_FILE="$(basename "$REPORT_PATH")"
+mkdir -p "$REPORT_DIR"
+
+# Run container with readonly mount for input, writable mount for output
+docker run --rm \
+    -v "$INPUT_PATH:/data/$INPUT_FILE:ro" \
+    -v "$REPORT_DIR:/out" \
+    "$IMAGE_NAME" \
+    "/data/$INPUT_FILE" "/out/$REPORT_FILE"
