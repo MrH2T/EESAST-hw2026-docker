@@ -1,0 +1,11 @@
+.git
+.gitignore
+fixtures
+reports
+audit
+tests
+docs
+*.md
+.env
+.env.*
+*.log
