@@ -1,0 +1,8 @@
+# 排除所有不应进入构建上下文的内容：
+# Git 数据、运行时输入日志、报告产物、审查材料、测试脚本、环境变量文件
+.git/
+fixtures/
+reports/
+audit/
+tests/
+.env

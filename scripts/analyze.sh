@@ -14,10 +14,25 @@ if [[ ! -f "$1" ]]; then
     exit 2
 fi
 
-# TODO 1：把输入路径转换为绝对路径，并保持正确引用。
-# TODO 2：创建报告的宿主机目录，并得到它的绝对路径与报告文件名。
-# TODO 3：运行临时容器；单独只读挂载输入文件，可写挂载报告目录。
-# 注意：本脚本不得构建镜像，且必须支持路径中的空格。
+INPUT_PATH="$1"
+REPORT_PATH="$2"
 
-echo "TODO: complete scripts/analyze.sh" >&2
-exit 1
+# 输入路径转绝对路径（保留空格），容器内固定读到 /data/input.log
+INPUT_ABS="$(cd "$(dirname "$INPUT_PATH")" && pwd)/$(basename "$INPUT_PATH")"
+
+# 报告目录：先创建再求绝对路径（目录不存在时 cd 会失败，所以必须先 mkdir）；
+# 只挂载报告所在目录，报告文件名作为程序参数传入容器
+REPORT_PARENT="$(dirname "$REPORT_PATH")"
+mkdir -p "$REPORT_PARENT"
+REPORT_DIR_ABS="$(cd "$REPORT_PARENT" && pwd)"
+REPORT_BASENAME="$(basename "$REPORT_PATH")"
+
+# 本脚本只负责运行容器并传递数据，不在此构建镜像（镜像由 scripts/build.sh 提供）；
+# 镜像必须复用同一份，绝不重新构建。
+# 输入文件以只读(readonly, :ro)方式单独 bind mount，容器无法修改宿主机输入；
+# 报告目录以可写方式 bind mount；--rm 保证容器退出后立即删除。
+docker run --rm \
+  -v "$INPUT_ABS:/data/input.log:ro" \
+  -v "$REPORT_DIR_ABS:/data/report" \
+  "$IMAGE_NAME" \
+  /data/input.log "/data/report/$REPORT_BASENAME"
