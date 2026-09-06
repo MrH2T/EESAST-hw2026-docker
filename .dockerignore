@@ -1,0 +1,9 @@
+.git
+fixtures
+reports
+audit
+tests
+scripts
+.env
+.env.*
+*.log
