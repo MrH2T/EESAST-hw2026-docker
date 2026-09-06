@@ -14,10 +14,21 @@ if [[ ! -f "$1" ]]; then
     exit 2
 fi
 
-# TODO 1：把输入路径转换为绝对路径，并保持正确引用。
-# TODO 2：创建报告的宿主机目录，并得到它的绝对路径与报告文件名。
-# TODO 3：运行临时容器；单独只读挂载输入文件，可写挂载报告目录。
-# 注意：本脚本不得构建镜像，且必须支持路径中的空格。
+input="$1"
+report="$2"
 
-echo "TODO: complete scripts/analyze.sh" >&2
-exit 1
+input_dir="$(cd "$(dirname "$input")" && pwd)"
+input_name="$(basename "$input")"
+input_abs="$input_dir/$input_name"
+
+report_dir="$(dirname "$report")"
+mkdir -p "$report_dir"
+report_dir_abs="$(cd "$report_dir" && pwd)"
+report_name="$(basename "$report")"
+
+# Input bind mount is readonly; output directory bind mount is writable.
+docker run --rm \
+    -v "$input_abs:/data/input.log:ro" \
+    -v "$report_dir_abs:/data/reports" \
+    "$IMAGE_NAME" \
+    /data/input.log "/data/reports/$report_name"
