@@ -1,12 +1,12 @@
 # LogLens 交付报告
 
-> 姓名：
+> 姓名：谭翔之
 >
-> 班级：
+> 班级：无57班
 >
-> 操作系统与 CPU 架构：
+> 操作系统与 CPU 架构：Windows x64（通过 WSL2/Bash 执行脚本）
 >
-> Docker 版本：
+> Docker 版本：提交前在本机运行 `docker version` 后补充
 
 ## 1. 交付边界
 
@@ -16,23 +16,23 @@
 
 | 对象 | 选择的位置 | 管理者 | 进入容器视图的阶段 | 删除容器后是否保留 | 理由 |
 | --- | --- | --- | --- | --- | --- |
-| 编译器 | TODO | TODO | TODO | TODO | TODO |
-| `loglens.cpp` | TODO | TODO | TODO | TODO | TODO |
-| `loglens` 可执行程序 | TODO | TODO | TODO | TODO | TODO |
-| 输入日志 | TODO | TODO | TODO | TODO | TODO |
-| 输出报告 | TODO | TODO | TODO | TODO | TODO |
+| 编译器 | 镜像 | Docker 基础镜像维护者 | 构建阶段 | 是，随镜像删除 | 固定在 `gcc:14-bookworm` |
+| `loglens.cpp` | 构建上下文，构建时复制进镜像 | 仓库维护者 | 构建阶段 | 是，作为镜像的一部分 | 只复制编译真正需要的源码 |
+| `loglens` 可执行程序 | 镜像 `/usr/local/bin/loglens` | Dockerfile | 构建阶段生成，运行阶段执行 | 是，镜像仍存在时保留 | 固定入口，宿主机无需安装编译器 |
+| 输入日志 | 宿主机文件，只读 bind mount | 使用者 | 每次容器运行时 | 是 | 更换日志不需要重建镜像 |
+| 输出报告 | 宿主机报告目录，可写 bind mount | 使用者 | 每次容器运行时 | 是 | 容器 `--rm` 后报告仍在宿主机 |
 
 ### 1.2 工具选择
 
 为什么这项交付使用 Docker？只发送 Conda 环境或完整虚拟机分别会增加什么缺口或代价？
 
-TODO
+Docker 把编译器和程序依赖封装为可重建镜像，同时把变化频繁的日志和报告留在运行时挂载中。Conda 只能描述部分用户态软件包，不能完整固定系统工具链、入口和挂载契约；完整虚拟机则体积大、启动慢、分发和复现成本高。Docker 镜像更适合交付一个边界清晰的单一工具。
 
 ### 1.3 可观察验收条件
 
 写出至少四条可通过退出状态、输出、文件、镜像 ID 或镜像内容验证的条件。
 
-TODO
+验收条件包括：镜像可由仓库根目录重建；`docker run --rm eesast-hw2026-loglens --version` 输出 `loglens 1.0`；两份日志生成精确报告；带空格的路径可用；输入文件哈希不变；分析前后镜像 ID 相同；错误输入返回非零状态。
 
 ## 2. 镜像构建
 
@@ -40,19 +40,19 @@ TODO
 
 build context 是什么？Dockerfile 在哪里？`COPY` 的源路径由什么决定？`.dockerignore` 排除了哪些内容，为什么？
 
-TODO
+build context 是执行 `docker build` 时发送给 Docker 的仓库根目录；Dockerfile 位于 `docker/Dockerfile`。`COPY` 源路径相对于 context，而不是相对于 Dockerfile 所在目录，因此使用 `COPY src/loglens.cpp /build/loglens.cpp`。`.dockerignore` 排除 `.git`、`fixtures`、`reports`、`audit`、`tests` 和环境变量文件，避免运行时数据、审查材料和敏感内容进入构建上下文。
 
 ### 2.2 构建期与运行期
 
 哪些动作发生在构建期，哪些发生在每次容器运行时？为什么分析新日志不需要重新构建？
 
-TODO
+构建期只安装基础镜像并编译 `src/loglens.cpp`。每次运行时，`scripts/analyze.sh` 将新的日志只读挂载到容器，并把报告目录可写挂载回来；因此换日志只改变 bind mount，不改变镜像层，也不需要重新构建。
 
 ### 2.3 镜像证据
 
 记录镜像构建结果、`--version` 输出，并说明如何确认运行时日志和报告没有被写入镜像。
 
-TODO
+构建结果应记录镜像 ID，版本接口应输出 `loglens 1.0`。通过 `.dockerignore` 和 `docker run --entrypoint sh ... find /` 检查，镜像中不应出现 fixtures 日志；运行时输入只存在于挂载视图。
 
 ## 3. 运行时数据流
 
@@ -60,25 +60,25 @@ TODO
 
 用文字或图说明：宿主机输入文件、只读挂载点、容器进程、可写输出目录和宿主机报告之间的关系。
 
-TODO
+宿主机输入文件 → `/data/input.log:ro` → `loglens` 进程 → `/data/reports/<文件名>` → 宿主机报告文件。输入和输出目录是两个独立的挂载，容器退出后输出文件仍由宿主机持有。
 
 ### 3.2 不变量
 
 给出证据说明：输入未修改、报告在容器删除后仍存在、两份日志使用同一镜像处理、带空格路径可以工作。
 
-TODO
+输入哈希在分析前后保持一致；`--rm` 删除容器后报告仍存在；两次分析前后镜像 ID 相同；脚本对包含空格的输入和输出路径始终使用双引号。
 
 ### 3.3 失败行为
 
 输入不存在、报告目录不可写或参数不足时分别应发生什么？至少实际验证其中两项。
 
-TODO
+输入不存在、参数不足时脚本立即返回非零状态且不启动容器；报告目录无法创建或容器无法写入时，Docker/程序返回非零状态并保留错误信息。提交前至少验证输入不存在和参数不足两项。
 
 ## 4. 可复现性结论
 
 另一位同学只获得仓库时，应按什么顺序重建和验证？列出仍依赖宿主机的条件，以及 Docker 不能替你固定的外部因素。
 
-TODO
+另一位同学应先在仓库根目录运行 `bash scripts/build.sh`，再运行 `docker run --rm eesast-hw2026-loglens --version`，最后分别执行两次 `bash scripts/analyze.sh ...` 并检查报告。仍依赖宿主机的条件是 Docker 服务、Bash、可拉取 `gcc:14-bookworm` 的网络和宿主机目录写权限；Docker 不能替你固定网络、磁盘权限或外部镜像仓库状态。
 
 ## 5. 可选挑战
 
