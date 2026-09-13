@@ -6,7 +6,14 @@
 
 用一张表或一段数据流说明该方案把程序、编译器、输入日志和报告分别放在何处。
 
-TODO
+| 对象 | 方案中的位置 | 实际问题 |
+| --- | --- | --- |
+| 编译器 | `gcc:latest` 镜像 | 标签会随时间变化，不能保证可复现 |
+| 源码与整个仓库 | `COPY . .` 后进入镜像 | 将 fixtures、报告、审查材料和 Git 元数据混入镜像 |
+| `loglens` | 镜像中的 `/app/loglens` | 程序确实在构建期生成，但入口参数没有正确拆分 |
+| 输入日志与报告 | 宿主机仓库通过 `-v $PWD:/data` 读写挂载 | 输入不是只读，整个仓库都暴露给容器，容器可修改宿主机内容 |
+
+正确的数据流应是：构建阶段只把 `src/loglens.cpp` 复制到固定的 `gcc:14-bookworm` 环境并编译；运行阶段把单个日志以只读 bind mount 放到 `/data/input.log`，把报告目录以可写 bind mount 放到 `/data/reports`。
 
 ## 2. 逐项审查
 
@@ -14,22 +21,20 @@ TODO
 
 | 检查对象 | 观察到的设计 | 隐含假设 | 风险或失败阶段 | 我的修改 | 验证证据 |
 | --- | --- | --- | --- | --- | --- |
-| 基础镜像标签 | TODO | TODO | TODO | TODO | TODO |
-| build context 与 `COPY` | TODO | TODO | TODO | TODO | TODO |
-| 固定程序与运行时数据 | TODO | TODO | TODO | TODO | TODO |
-| `CMD` 的 exec form | TODO | TODO | TODO | TODO | TODO |
-| 输入挂载权限 | TODO | TODO | TODO | TODO | TODO |
-| 宿主机暴露范围 | TODO | TODO | TODO | TODO | TODO |
-| 路径引用 | TODO | TODO | TODO | TODO | TODO |
+| 基础镜像标签 | 使用 `gcc:latest` | 假设 latest 永远指向同一工具链 | 构建期，未来可能得到不同编译器 | 固定为 `gcc:14-bookworm` | Dockerfile 的 FROM 行和可重复构建结果 |
+| build context 与 `COPY` | 从仓库根目录构建并 `COPY . .` | 假设仓库中所有文件都适合进镜像 | 构建期泄露 fixtures、reports、audit 和 Git | 增加 `.dockerignore`，只 `COPY src/loglens.cpp` | context 排除项和镜像内容检查 |
+| 固定程序与运行时数据 | 源码、日志和报告一起复制 | 假设输入不会变化 | 换日志需要重建，且镜像携带运行时数据 | 程序编译进镜像，日志/报告改为运行时挂载 | 两次分析的镜像 ID 相同，镜像内无 fixtures |
+| `CMD` 的 exec form | `CMD ["./loglens /data/input.log /data/report.txt"]` | 假设 JSON 数组会自动拆分参数 | 容器启动期把整段当成一个程序名 | 使用 `ENTRYPOINT ["/usr/local/bin/loglens"]` | `docker run ... --version` 输出正确 |
+| 输入挂载权限 | `-v $PWD:/data` 默认可写 | 假设程序不会写输入 | 运行期可能修改整个仓库 | 单文件 bind mount 加 `:ro` | 输入哈希前后一致 |
+| 宿主机暴露范围 | 整个当前目录挂到 `/data` | 假设容器只访问需要的文件 | 密钥、Git 数据和其他文件暴露且可写 | 只挂载输入文件和报告目录 | 运行容器内只能看到输入挂载 |
+| 路径引用 | `$PWD` 未加引号 | 假设路径没有空格 | shell 分词导致挂载参数错误 | 所有路径变量均加双引号，并分别计算文件名/目录 | `team beta.log` 与 `beta report.txt` 验证 |
 
 ## 3. 阶段顺序
 
-如果直接执行 `audit/proposal/run.sh`，最先出现的失败是什么？修复它之后还会出现什么？按构建期和运行期说明顺序。
-
-TODO
+如果直接执行 `audit/proposal/run.sh`，构建阶段首先使用不固定的 `gcc:latest`，并通过 `COPY . .` 把整个仓库送入镜像；这不一定立即报错，但已经违反可复现和最小上下文要求。进入运行阶段后，`CMD` 把整段 `./loglens /data/input.log /data/report.txt` 当作一个程序路径，通常会出现“找不到文件”或参数错误。即使手动修复入口，`-v $PWD:/data` 仍会以可写方式暴露整个仓库、没有只读输入，也无法正确支持带空格路径。
 
 ## 4. 最终判断
 
 哪些设计可以保留，哪些必须修改，哪些只是优化而不是正确性要求？说明判断依据。
 
-TODO
+可保留“构建镜像后运行容器”的总体思路，以及在镜像内编译程序的方向。必须修改基础镜像版本、build context、COPY 范围、入口形式、挂载粒度和路径引用；这些直接影响可复现性、数据安全和功能正确性。将编译器从最终镜像中移除、使用非 root 用户等属于可选优化，不改变本作业的基础契约。
